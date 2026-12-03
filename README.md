@@ -24,6 +24,26 @@ dotnet build WhatIfGa.sln
 dotnet run --project WhatIfGa --no-build
 ```
 
+## Run the tests
+
+With the .NET 10 SDK installed, open PowerShell in the repository root:
+
+```powershell
+.\test.ps1
+```
+
+This builds the project, runs all unit and regression tests, prints every failure, and saves details to `.build/test-results.json`. The command returns exit code `1` when tests fail. Failing tests document application issues; the application has not been changed to make them pass.
+
+To list tests, run only unit tests, or select tests by name:
+
+```powershell
+.\test.ps1 -List
+.\test.ps1 -Suite unit
+.\test.ps1 -Filter "Billing"
+```
+
+The cross-platform command is `dotnet run --project WhatIfGa.Tests -- --results .build/test-results.json`. This project uses its existing dependency-free executable test runner; `dotnet test` does not execute this suite. See [TESTING.md](TESTING.md) for options and coverage, and [TEST-ISSUES.md](TEST-ISSUES.md) for the findings from the recorded run.
+
 ## Import the Excel workbook
 
 1. Open Wattif GA and select **Import usage**.

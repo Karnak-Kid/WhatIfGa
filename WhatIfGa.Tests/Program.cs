@@ -4,6 +4,7 @@ using WhatIfGa.Core.Models;
 using WhatIfGa.Core.Services;
 using WhatIfGa.Services;
 using WhatIfGa.ViewModels;
+using WhatIfGa.Tests;
 
 // Dependency-free regression suite: exits nonzero when an assertion fails.
 var tests = new (string Name, Func<Task> Run)[]
@@ -50,50 +51,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("A full year compares within five seconds", () => RunSync(TestAnnualPerformance)),
 };
 
-var failed = 0;
-foreach (var (name, run) in tests)
-{
-    try
-    {
-        await run();
-        Console.WriteLine($"PASS  {name}");
-    }
-    catch (Exception exception)
-    {
-        failed++;
-        Console.Error.WriteLine($"FAIL  {name}: {exception}");
-    }
-}
-
-var regressionFailures = failed;
-if (args.Length > 0)
-{
-    if (args.Length == 3 && args[0] == "--verify-georgia-power")
-    {
-        try { await ImportRegressionTests.VerifySuppliedFiles(args[1], args[2]); }
-        catch (Exception error)
-        {
-            failed++;
-            Console.Error.WriteLine("FAIL  Supplied-file parity: " + error.Message);
-        }
-    }
-    else if (args.Length == 2 && args[0] == "--verify-bill-history")
-    {
-        try { BillHistoryRegressionTests.VerifySuppliedFile(args[1]); }
-        catch (Exception error)
-        {
-            failed++;
-            Console.Error.WriteLine("FAIL  Supplied bill history: " + error.Message);
-        }
-    }
-    else
-    {
-        failed++;
-        Console.Error.WriteLine("Usage: WhatIfGa.Tests [--verify-georgia-power <csv-path> <xlsx-path> | --verify-bill-history <path>]");
-    }
-}
-Console.WriteLine($"\n{tests.Length - regressionFailures}/{tests.Length} checks passed.");
-return failed == 0 ? 0 : 1;
+return await TestRunner.RunAsync(tests, args);
 
 static Task RunSync(Action action)
 {
