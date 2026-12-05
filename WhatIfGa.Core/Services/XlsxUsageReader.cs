@@ -268,12 +268,15 @@ public static class XlsxUsageReader
             throw new InvalidDataException($"Worksheet row {rowNumber}: unsupported cell data type.");
         if (value.Length > MaximumCellCharacters) throw new InvalidDataException($"Worksheet row {rowNumber}: a cell is too long.");
         var styleText = (string?)cell.Attribute("s");
+        var style = 0;
         if (styleText is not null)
         {
-            if (!int.TryParse(styleText, NumberStyles.None, CultureInfo.InvariantCulture, out var style) || style < 0 || style >= dateStyles.Count)
+            if (!int.TryParse(styleText, NumberStyles.None, CultureInfo.InvariantCulture, out style) || style < 0 || style >= dateStyles.Count)
                 throw new InvalidDataException($"Worksheet row {rowNumber}: invalid cell style reference.");
-            if (type == "n" && value.Length > 0 && dateStyles[style]) value = ExcelDate(value, date1904, rowNumber);
         }
+        // With no explicit style, OOXML uses style zero. A workbook without styles still uses plain numbers.
+        if (type == "n" && value.Length > 0 && style < dateStyles.Count && dateStyles[style])
+            value = ExcelDate(value, date1904, rowNumber);
         return value;
     }
 

@@ -140,10 +140,21 @@ internal static class UsageTableValidator
         var timestampColumn = FindColumn(names, "timestamp", "datetime", "startdatetime");
         var kwhColumn = FindColumn(names, "kwh", "usagekwh");
         var tempColumn = FindColumn(names, "temp", "temperature");
+        if (timestampColumn == -2)
+        { error = "multiple headers identify the timestamp. Keep one Timestamp, DateTime or Start Date/Time column."; return null; }
+        if (kwhColumn == -2)
+        { error = "multiple headers identify kWh. Keep one kWh or Usage (kWh) column."; return null; }
+        if (tempColumn == -2)
+        { error = "multiple headers identify temperature. Keep one Temp or Temperature column."; return null; }
         var yearColumn = FindColumn(names, "year");
         var monthColumn = FindColumn(names, "month");
         var dayColumn = FindColumn(names, "day");
         var hourColumn = FindColumn(names, "hour");
+        if (timestampColumn >= 0 && (yearColumn >= 0 || monthColumn >= 0 || dayColumn >= 0 || hourColumn >= 0))
+        {
+            error = "multiple timestamp layouts are not allowed. Use one timestamp column, Hour alone, or Year,Month,Day,Hour.";
+            return null;
+        }
         var hasComponents = yearColumn >= 0 && monthColumn >= 0 && dayColumn >= 0 && hourColumn >= 0;
         if (timestampColumn < 0 && !hasComponents && yearColumn < 0 && monthColumn < 0 && dayColumn < 0)
             timestampColumn = hourColumn;
@@ -160,7 +171,16 @@ internal static class UsageTableValidator
     private static bool TryDecimal(string text, out decimal value)
         => decimal.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     private static int FindColumn(string[] headers, params string[] names)
-        => Array.FindIndex(headers, header => names.Contains(header, StringComparer.Ordinal));
+    {
+        var column = -1;
+        for (var index = 0; index < headers.Length; index++)
+        {
+            if (!names.Contains(headers[index], StringComparer.Ordinal)) continue;
+            if (column >= 0) return -2;
+            column = index;
+        }
+        return column;
+    }
     private static string NormalizeHeader(string value)
         => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
     private static CsvValidationResult Invalid(string error)

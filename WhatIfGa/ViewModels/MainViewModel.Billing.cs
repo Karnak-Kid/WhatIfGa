@@ -89,13 +89,13 @@ public sealed partial class MainViewModel
 
     private async Task ApplyBillingScheduleAsync()
     {
-        await RunBusyAsync(async () =>
+        await RunBusyAsync(async token =>
         {
             var mode = (BillingMode)BillingModeIndex;
             var periods = mode == BillingMode.Actual ? ParseBillingPeriods(BillingPeriodText)
                 : _controller.CurrentBillingSchedule.Periods;
             StatusMessage = "Applying the billing schedule…";
-            var result = await _controller.ApplyBillingScheduleAsync(new BillingSchedule(mode, BillingClosingDay, periods));
+            var result = await _controller.ApplyBillingScheduleAsync(new BillingSchedule(mode, BillingClosingDay, periods), token);
             _billingLoadNotice = "";
             _scenario = null;
             ScenarioHistory.Clear();
@@ -106,13 +106,15 @@ public sealed partial class MainViewModel
         });
     }
 
-    private Task ImportBillHistoryAsync(Func<Task<string?>> selectBillHistoryFile) => RunBusyAsync(async () =>
+    private Task ImportBillHistoryAsync(Func<Task<string?>> selectBillHistoryFile) => RunBusyAsync(async token =>
     {
         var path = await selectBillHistoryFile();
+        token.ThrowIfCancellationRequested();
         if (path is null) return;
 
         StatusMessage = "Reading bill history…";
-        var result = await _controller.ReadBillHistoryAsync(path);
+        var result = await _controller.ReadBillHistoryAsync(path, token);
+        token.ThrowIfCancellationRequested();
         BillingPeriodText = FormatBillingPeriods(result.Periods);
         BillingModeIndex = (int)BillingMode.Actual;
         var periodCount = result.Periods.Count;

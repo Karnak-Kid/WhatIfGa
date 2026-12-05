@@ -61,8 +61,11 @@ public sealed class RateCalculator
     {
         cancellationToken.ThrowIfCancellationRequested();
         var periods = BillingCalendar.Build(data, BillingSchedule.Default);
-        scenario.OriginalCosts = Compare(data, periods, cancellationToken);
-        scenario.ModifiedCosts = Compare(scenario.Apply(data, cancellationToken), periods, cancellationToken);
-        return scenario.ModifiedCosts;
+        var original = Compare(data, periods, cancellationToken);
+        var modified = Compare(scenario.Apply(data, cancellationToken), periods, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        scenario.OriginalCosts = original;
+        scenario.ModifiedCosts = modified;
+        return modified;
     }
 }

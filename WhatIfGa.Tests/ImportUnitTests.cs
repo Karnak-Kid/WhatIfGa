@@ -231,7 +231,7 @@ internal static class ImportUnitTests
     public static void XlsxBuiltInDateStylesConvertEarly1900SerialsCorrectly()
     {
         using var files = new TestDirectory();
-        const string styles = "<styleSheet><cellXfs><xf numFmtId=\"14\"/></cellXfs></styleSheet>";
+        const string styles = "<styleSheet><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs></styleSheet>";
         foreach (var (serial, expected) in new[]
         {
             ("1", new DateTime(1900, 1, 1)),
@@ -239,7 +239,7 @@ internal static class ImportUnitTests
             ("61", new DateTime(1900, 3, 1))
         })
         {
-            var rows = WorkbookFixture.Header + $"<row r=\"2\"><c r=\"A2\" s=\"0\"><v>{serial}</v></c><c r=\"B2\"><v>1</v></c></row>";
+            var rows = WorkbookFixture.Header + $"<row r=\"2\"><c r=\"A2\" s=\"1\"><v>{serial}</v></c><c r=\"B2\"><v>1</v></c></row>";
             var result = new DataManager(files.StorageDirectory).ValidateXlsx(WorkbookFixture.Create(files, rows, styles: styles));
             Valid(result);
             TestAssert.Equal(expected, result.Data.Single().Timestamp);

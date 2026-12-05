@@ -32,7 +32,7 @@ With the .NET 10 SDK installed, open PowerShell in the repository root:
 .\test.ps1
 ```
 
-This builds the project, runs all unit and regression tests, prints every failure, and saves details to `.build/test-results.json`. The command returns exit code `1` when tests fail. Failing tests document application issues; the application has not been changed to make them pass.
+This builds the project, runs all unit and regression tests, prints every failure, and saves details to `.build/test-results.json`. The command returns exit code `1` when tests fail. See [TEST-ISSUES.md](TEST-ISSUES.md) for the fixes and their verification results.
 
 To list tests, run only unit tests, or select tests by name:
 

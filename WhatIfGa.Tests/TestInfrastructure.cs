@@ -180,7 +180,7 @@ internal static class TestRunner
         Console.WriteLine($"\n{results.Count - failed}/{results.Count} tests passed; {failed} failed.");
         if (failed > 0)
         {
-            Console.WriteLine("\nFailing tests (application issues are left unchanged):");
+            Console.WriteLine("\nFailing tests:");
             foreach (var result in results.Where(result => !result.Passed)) Console.WriteLine("  " + result.Name);
         }
         if (resultsPath is not null)

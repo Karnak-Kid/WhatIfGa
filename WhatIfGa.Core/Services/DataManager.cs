@@ -7,7 +7,12 @@ namespace WhatIfGa.Core.Services;
 public sealed class DataManager
 {
     private readonly SemaphoreSlim _storageLock = new(1, 1);
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        RespectRequiredConstructorParameters = true
+    };
 
     public string DatabasePath { get; }
 
@@ -88,9 +93,10 @@ public sealed class DataManager
     {
         ArgumentNullException.ThrowIfNull(data);
         cancellationToken.ThrowIfCancellationRequested();
-        var snapshot = data.OrderBy(interval => interval.Timestamp).ToArray();
+        var snapshot = data.ToArray();
         var errors = UsageValidation.GetErrors(snapshot);
         if (errors.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+        Array.Sort(snapshot, (left, right) => left.Timestamp.CompareTo(right.Timestamp));
         await _storageLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         string? temporaryPath = null;
         try
@@ -129,7 +135,7 @@ public sealed class DataManager
             if (stream.Length > UsageValidation.MaximumFileBytes) throw new InvalidDataException("Stored usage exceeds the 10 MiB size limit. Import a valid CSV or XLSX file to replace it.");
             StorageEnvelope? envelope;
             try { envelope = await JsonSerializer.DeserializeAsync<StorageEnvelope>(stream, JsonOptions, cancellationToken).ConfigureAwait(false); }
-            catch (JsonException exception) { throw new InvalidDataException("Saved usage is not valid JSON. Import a valid CSV or XLSX file to replace it.", exception); }
+            catch (JsonException exception) { throw new InvalidDataException("Saved usage is invalid or incomplete JSON. Import a valid CSV or XLSX file to replace it.", exception); }
             if (envelope is null || envelope.SchemaVersion != 1 || envelope.Records is null)
                 throw new InvalidDataException("The saved usage format is unsupported or incomplete. Import a valid CSV or XLSX file to replace it.");
             var errors = UsageValidation.GetErrors(envelope.Records);

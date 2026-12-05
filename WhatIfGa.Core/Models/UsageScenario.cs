@@ -22,6 +22,7 @@ public sealed class UsageScenario
     public IReadOnlyList<UsageData> Apply(IReadOnlyList<UsageData> data, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(data);
+        cancellationToken.ThrowIfCancellationRequested();
         if (ReductionPercent is < 0m or > 100m || ShiftPercent is < 0m or > 100m)
             throw new ArgumentOutOfRangeException(nameof(ReductionPercent), "Reduction and shift percentages must be between 0 and 100.");
         if (ShiftHours is < -23 or > 23)

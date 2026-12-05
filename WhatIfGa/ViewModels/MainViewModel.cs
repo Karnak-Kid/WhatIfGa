@@ -16,7 +16,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Func<Task<string?>>? _selectUsageFile;
     private ComparisonResult? _comparison;
     private ScenarioResult? _scenario;
-    private bool _isBusy, _isStatusError, _initialized, _isImportReportOpen;
+    private CancellationTokenSource? _busyCancellation;
+    private bool _isBusy, _isStatusError, _initialized, _isImportReportOpen, _disposed;
     private string _statusMessage = "Import hourly usage or load the sample year.", _dataSource = "No usage loaded";
     private string _validationSummary = "No file imported yet.";
     private string _scenarioName = "My energy strategy";
@@ -32,15 +33,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _selectUsageFile = selectCsv;
         _controller = controller ?? new AppController(new DataManager(), new RateCalculator());
-        ImportCommand = new AsyncCommand(ImportAsync, () => !IsBusy);
-        LoadDemoCommand = new AsyncCommand(LoadDemoAsync, () => !IsBusy);
-        CompareCommand = new AsyncCommand(() => RunBusyAsync(CompareAsync), () => !IsBusy && HasData);
-        RunScenarioCommand = new AsyncCommand(RunScenarioAsync, () => !IsBusy && HasData);
-        ApplyBillingScheduleCommand = new AsyncCommand(ApplyBillingScheduleAsync, () => !IsBusy);
+        ImportCommand = new AsyncCommand(ImportAsync, () => !_disposed && !IsBusy);
+        LoadDemoCommand = new AsyncCommand(LoadDemoAsync, () => !_disposed && !IsBusy);
+        CompareCommand = new AsyncCommand(() => RunBusyAsync(CompareAsync), () => !_disposed && !IsBusy && HasData);
+        RunScenarioCommand = new AsyncCommand(RunScenarioAsync, () => !_disposed && !IsBusy && HasData);
+        ApplyBillingScheduleCommand = new AsyncCommand(ApplyBillingScheduleAsync, () => !_disposed && !IsBusy);
         ImportBillHistoryCommand = new AsyncCommand(() => ImportBillHistoryAsync(selectBillHistoryFile!),
-            () => !IsBusy && selectBillHistoryFile is not null);
-        CancelCommand = new RelayCommand(_controller.Cancel, () => IsBusy);
-        ResetScenarioCommand = new RelayCommand(ResetScenario, () => !IsBusy);
+            () => !_disposed && !IsBusy && selectBillHistoryFile is not null);
+        CancelCommand = new RelayCommand(() => _busyCancellation?.Cancel(), () => !_disposed && IsBusy);
+        ResetScenarioCommand = new RelayCommand(ResetScenario, () => !_disposed && !IsBusy);
         foreach (var plan in _controller.Plans) Plans.Add(new PlanRowViewModel(plan));
         _selectedPlan = Plans.FirstOrDefault(plan => plan.IsImplemented);
         SyncBillingEditor();
@@ -163,37 +164,39 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public Task InitializeAsync()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_initialized) return Task.CompletedTask;
         _initialized = true;
-        return RunBusyAsync(async () =>
+        return RunBusyAsync(async token =>
         {
-            try { await _controller.LoadBillingScheduleAsync(); }
+            try { await _controller.LoadBillingScheduleAsync(token); }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
                 _billingLoadNotice = "Saved billing settings could not be loaded. Calendar months are being used. Apply a schedule to save new settings.";
             }
             SyncBillingEditor();
-            if (await _controller.LoadAsync())
+            if (await _controller.LoadAsync(token))
             {
                 DataSource = "Saved locally · restored history";
                 ValidationMessages.Clear();
                 foreach (var warning in DataManager.GetCoverageWarnings(_controller.CurrentData)) ValidationMessages.Add("Notice · " + warning);
                 ValidationSummary = $"Validated and restored {_controller.CurrentData.Count:N0} locally saved records.";
                 RefreshData();
-                await CompareAsync();
+                await CompareAsync(token);
                 StatusMessage = "Saved usage loaded.";
             }
-            else await LoadDemoCoreAsync();
+            else await LoadDemoCoreAsync(token);
         });
     }
 
-    private Task ImportAsync() => RunBusyAsync(async () =>
+    private Task ImportAsync() => RunBusyAsync(async token =>
     {
         if (_selectUsageFile is null) { StatusMessage = "A desktop file picker is required to import usage data."; return; }
         var path = await _selectUsageFile();
+        token.ThrowIfCancellationRequested();
         if (path is null) { StatusMessage = "Import cancelled."; return; }
         StatusMessage = "Validating usage file…";
-        var result = await _controller.ImportFileAsync(path);
+        var result = await _controller.ImportFileAsync(path, token);
         ValidationMessages.Clear();
         foreach (var error in result.Errors) ValidationMessages.Add("Error · " + error);
         foreach (var warning in result.Warnings) ValidationMessages.Add("Notice · " + warning);
@@ -207,32 +210,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         DataSource = Path.GetFileName(path) + " · saved on this device";
         ResetResultsForNewData();
-        await CompareAsync();
+        await CompareAsync(token);
         StatusMessage = result.Warnings.Count > 0 ? "Usage imported. See the Import report for coverage notices." : "Usage imported.";
     });
 
     private Task LoadDemoAsync() => RunBusyAsync(LoadDemoCoreAsync);
-    private async Task LoadDemoCoreAsync()
+    private async Task LoadDemoCoreAsync(CancellationToken token)
     {
-        await _controller.UseDemoAsync();
+        await _controller.UseDemoAsync(token);
         DataSource = "Demo · synthetic 2025 usage";
         ValidationSummary = "8,760 complete hourly demo records. Demo data is not saved over your imported history.";
         ValidationMessages.Clear();
         ValidationMessages.Add("Synthetic data is provided to explore the application; import your own CSV or Excel workbook for a personal estimate.");
         ResetResultsForNewData();
-        await CompareAsync();
+        await CompareAsync(token);
         StatusMessage = "Sample year loaded.";
     }
 
-    private async Task CompareAsync()
+    private async Task CompareAsync(CancellationToken token)
     {
         StatusMessage = "Comparing rate plans…";
-        UpdateComparison(await _controller.ComparePlans());
+        UpdateComparison(await _controller.ComparePlans(token));
         StatusMessage = _comparison?.Recommendation is null ? "No recorded usage falls within the applied billing periods."
             : $"Estimates ready for {_comparison.Estimates.Count} rate plans.";
     }
 
-    private Task RunScenarioAsync() => RunBusyAsync(async () =>
+    private Task RunScenarioAsync() => RunBusyAsync(async token =>
     {
         if (string.IsNullOrWhiteSpace(ScenarioName) || ScenarioName.Length > 80)
             throw new ArgumentException("Give your scenario a name between 1 and 80 characters.");
@@ -242,9 +245,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Name = ScenarioName.Trim(), ReductionPercent = ReductionPercent, ShiftPercent = ShiftPercent,
             ShiftHours = ShiftHours, SourceStartHour = SourceStartHour, SourceEndHour = SourceEndHour
         };
-        _scenario = await _controller.RunScenario(definition);
+        _scenario = await _controller.RunScenario(definition, token);
         ScenarioHistory.Insert(0, new ScenarioHistoryRowViewModel(definition.Name,
-            $"Reduce {definition.ReductionPercent:N0}% · shift {definition.ShiftPercent:N0}% from {definition.SourceStartHour:00}:00–{definition.SourceEndHour:00}:00 by {definition.ShiftHours:+0;-0;0}h",
+            $"Reduce {definition.ReductionPercent:G}% · shift {definition.ShiftPercent:G}% from {definition.SourceStartHour:00}:00–{definition.SourceEndHour:00}:00 by {definition.ShiftHours:+0;-0;0}h",
             ScenarioCostText, ScenarioSavingsText) { PlanName = SelectedPlan?.Name });
         if (ScenarioHistory.Count > 20) ScenarioHistory.RemoveAt(20);
         RefreshData();
@@ -271,11 +274,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RefreshData();
     }
 
-    private async Task RunBusyAsync(Func<Task> work)
+    private async Task RunBusyAsync(Func<CancellationToken, Task> work)
     {
-        if (IsBusy) return;
+        if (_disposed || IsBusy) return;
+        using var cancellation = new CancellationTokenSource();
+        _busyCancellation = cancellation;
         IsBusy = true; IsStatusError = false;
-        try { await work(); }
+        try
+        {
+            cancellation.Token.ThrowIfCancellationRequested();
+            await work(cancellation.Token);
+        }
         catch (OperationCanceledException) { StatusMessage = "Operation cancelled."; }
         catch (Exception error)
         {
@@ -287,7 +296,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 _ => "Unable to complete this operation: " + error.Message
             };
         }
-        finally { IsBusy = false; RefreshData(); }
+        finally
+        {
+            _busyCancellation = null;
+            IsBusy = false;
+            RefreshData();
+        }
     }
 
     private void UpdateComparison(ComparisonResult comparison)
@@ -384,5 +398,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private static string Money(decimal value) => value.ToString("C2", Us);
-    public void Dispose() => _controller.Dispose();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _busyCancellation?.Cancel();
+        _controller.Dispose();
+        IsBusy = false;
+    }
 }

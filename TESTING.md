@@ -58,7 +58,7 @@ Each test prints `PASS` or `FAIL` with its suite and name. Failures include exce
 | `1` | At least one test failed. |
 | `2` | Invalid runner arguments, no matching tests, or an unwritable results report. |
 
-Build/restore failures also stop the script with the SDK's nonzero exit code. The saved report is generated only after tests execute; check its timestamp rather than relying on an old file after a build failure. [TEST-ISSUES.md](TEST-ISSUES.md) records the observed application issues and exact commands to reproduce them. Failing tests remain active so these issues stay visible when you run the suite yourself.
+Build/restore failures also stop the script with the SDK's nonzero exit code. The saved report is generated only after tests execute; check its timestamp rather than relying on an old file after a build failure. [TEST-ISSUES.md](TEST-ISSUES.md) records the fixes and the tests that verify them. Regression tests remain enabled to detect any recurrence.
 
 ## Coverage and boundaries
 
@@ -77,9 +77,24 @@ The focused unit tests exercise:
 | `CommandUnitTests.cs` | 12 |
 | `ControllerUnitTests.cs` | 13 |
 | `DesktopUnitTests.cs` | 38 |
-| Total new unit tests | 202 |
+| `BillingBehaviorTests.cs` | 4 |
+| `DesktopBehaviorTests.cs` | 6 |
+| `ImportBehaviorTests.cs` | 10 |
+| `CoreFixTests.cs` | 6 |
+| `DesktopFixTests.cs` | 9 |
+| `ImportFixTests.cs` | 12 |
+| `FixWorkflowTests.cs` | 1 |
+| Total unit tests | 250 |
 
-Together with the 40 existing regression checks, the default run executes 242 tests. The recorded result was 239 passing and three failing; see [TEST-ISSUES.md](TEST-ISSUES.md).
+Together with the 40 existing regression checks, the default run executes 290 tests. See [TEST-ISSUES.md](TEST-ISSUES.md) for the current verification result and resolved findings.
+
+```powershell
+# Verify everything and keep a separate report of the fixes.
+.\test.ps1 -NoRestore -Results .build/fix-test-results.json
+
+# Run just the 20 focused behavioral regression checks.
+.\test.ps1 -NoRestore -Filter BehaviorTests
+```
 
 The existing regression checks also exercise full import/comparison/scenario workflows, malicious or malformed workbook inputs, culture independence, data preservation, and a full-year calculation performance check. Focused unit tests use independently calculated expectations, boundaries, and invariants; larger workflow checks remain labeled `regression`.
 
@@ -100,4 +115,4 @@ Each command runs the normal suite and adds the supplied-file check. These check
 
 ## Adding tests
 
-Add a C# file to `WhatIfGa.Tests`, use the `WhatIfGa.Tests` namespace, and put `[UnitTest]` on a public static parameterless method returning `void` or `Task`. The runner discovers it automatically. Use `TestAssert` for assertions and `TestDirectory` for disposable synthetic files. Prefer one behavior per test, with a name that explains the expected result. Keep correct expectations when an application bug is discovered; record the failure instead of changing application code or weakening the assertion.
+Add a C# file to `WhatIfGa.Tests`, use the `WhatIfGa.Tests` namespace, and put `[UnitTest]` on a public static parameterless method returning `void` or `Task`. The runner discovers it automatically. Use `TestAssert` for assertions and `TestDirectory` for disposable synthetic files. Prefer one behavior per test, with a name that explains the expected result. When a bug is discovered, preserve the correct expectation and fix the application when authorized; do not weaken an assertion to hide a failure.

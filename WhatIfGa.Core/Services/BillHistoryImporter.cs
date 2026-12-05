@@ -36,7 +36,11 @@ public static class BillHistoryImporter
             cancellationToken.ThrowIfCancellationRequested();
             if (row.Number <= header.Number || row.Fields.All(string.IsNullOrWhiteSpace)) continue;
 
-            if (!ReadField(row.Fields, columns.Description).Equals("Bill", StringComparison.OrdinalIgnoreCase))
+            var description = ReadField(row.Fields, columns.Description);
+            if (description.Length == 0)
+                throw new InvalidDataException($"{location} {row.Number} is missing the required Description field.");
+
+            if (!description.Equals("Bill", StringComparison.OrdinalIgnoreCase))
             {
                 ignoredTransactions++;
                 continue;
