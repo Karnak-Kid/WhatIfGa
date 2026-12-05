@@ -2,27 +2,35 @@
 
 Compare Georgia Power rate plans using hourly electricity readings and explore what-if scenarios.
 
-## Run the downloaded app
-
-After extracting the project ZIP, open the `publish/` folder. Find the archive for your operating system and processor, then extract it before opening the app. Each build includes the .NET runtime.
-
-| Platform | Archive | How to start |
-| --- | --- | --- |
-| Windows x64 | `WhatIfGa-win-x64.zip` | Double-click `WhatIfGa.exe` in the extracted folder. |
-| Mac with Apple silicon | `WhatIfGa-osx-arm64.tar.gz` | Double-click `WhatIfGa.app` in Finder. |
-| Mac with Intel processor | `WhatIfGa-osx-x64.tar.gz` | Double-click `WhatIfGa.app` in Finder. |
-| Linux x64 | `WhatIfGa-linux-x64.tar.gz` | Open a terminal in the extracted folder and run `./WhatIfGa`. |
-
-If Linux reports a permissions error, run `chmod +x WhatIfGa` and try again. The app uses an X11 or XWayland desktop. [Avalonia Linux dependencies](https://docs.avaloniaui.net/docs/deployment/linux)
-
 ## Build and run from source
 
-With the .NET 10 SDK installed, open a terminal in the repository root and run these commands.
+Install the .NET 10 SDK for your operating system, then clone or download and extract this repository. Open a terminal in the repository root and run:
 
 ```sh
 dotnet build WhatIfGa.sln
 dotnet run --project WhatIfGa --no-build
 ```
+
+On Linux, the app uses an X11 or XWayland desktop. See [Avalonia Linux dependencies](https://docs.avaloniaui.net/docs/deployment/linux) for required system libraries.
+
+## Publish your own build
+
+Use the .NET 10 SDK to create a Release build for your operating system and processor. From the repository root, this example publishes for Windows x64:
+
+```sh
+dotnet publish WhatIfGa/WhatIfGa.csproj -c Release -r win-x64 --self-contained true -o artifacts/win-x64
+```
+
+For another platform, replace `win-x64` in both the runtime and output arguments:
+
+| Platform | Runtime identifier |
+| --- | --- |
+| Windows x64 | `win-x64` |
+| Mac with Apple silicon | `osx-arm64` |
+| Mac with Intel processor | `osx-x64` |
+| Linux x64 | `linux-x64` |
+
+The output folder contains the application, its dependencies, and the .NET runtime. Keep the whole folder together. Launch `WhatIfGa.exe` on Windows, or open a terminal in the output folder and run `./WhatIfGa` on macOS or Linux. If needed on macOS or Linux, run `chmod +x WhatIfGa` first.
 
 ## Run the tests
 
@@ -47,7 +55,7 @@ The cross-platform command is `dotnet run --project WhatIfGa.Tests -- --results 
 ## Import the Excel workbook
 
 1. Open Wattif GA and select **Import usage**.
-2. Select [Watt-If_Test-Data.xlsx](TestData/Watt-If_Test-Data.xlsx) in the `TestData` folder of the extracted project.
+2. Select [Watt-If_Test-Data.xlsx](TestData/Watt-If_Test-Data.xlsx) in the repository's `TestData` folder.
 3. Use **Overview** to compare estimates. Open **Import report** to check warnings or errors.
 
 The workbook should contain one row per local hour with `Hour` or `Timestamp` and `kWh` columns. `Temp` is optional. You can also import a CSV in the same format. Excel is optional. Imported usage is saved locally. Select **Load sample year** to try the app before importing data.
